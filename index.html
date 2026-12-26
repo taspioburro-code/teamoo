@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Surpresa</title>
+<style>
+  :root { --pink: #d99aaa; --white: #fff; --ink: #542f3a; --track: rgba(255,255,255,.28); }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; overflow: hidden;
+    background: var(--pink); color: var(--white);
+    font-family: Georgia, "Times New Roman", serif;
+    display: grid; place-items: center;
+  }
+  .screen {
+    width: min(900px, 92vw); min-height: 70vh;
+    display: flex; flex-direction: column; justify-content: center;
+    align-items: center; text-align: center; padding: 32px; gap: 26px;
+  }
+  #phrase {
+    font-size: clamp(2.1rem, 5vw, 4.5rem); font-weight: 400;
+    line-height: 1.2; letter-spacing: .01em; max-width: 850px;
+    opacity: 1; transform: translateY(0);
+    transition: opacity .4s ease, transform .4s ease;
+  }
+  #phrase.fade { opacity: 0; transform: translateY(12px); }
+  #hint {
+    font-family: Arial, sans-serif; font-size: .68rem;
+    letter-spacing: .2em; text-transform: uppercase; opacity: .75;
+  }
+  .bar-wrap { width: min(300px, 68vw); display: grid; justify-items: center; gap: 11px; }
+  .heart-meter { width: 104px; height: 96px; overflow: visible; transform-origin: center; }
+  .heart-meter svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  #heart-base { fill: var(--track); }
+  #heart-fill { fill: var(--ink); transition: y .22s ease, height .22s ease; }
+  #heart-outline { fill: none; stroke: rgba(255,255,255,.95); stroke-width: 2.5; stroke-linejoin: round; }
+  #bar-count {
+    font: 10px Arial, sans-serif; letter-spacing: .15em; color: var(--white); opacity: .8;
+  }
+  #phrase { color: var(--white); }
+  #hint { color: var(--white); }
+  .bar-wrap { color: var(--white); }
+  .bar-wrap.building .heart-meter { animation: heart-pulse .7s ease-in-out infinite alternate; }
+  .bar-wrap.critical .heart-meter { animation: heart-pulse .22s ease-in-out infinite alternate, heart-shake .12s linear infinite; }
+  .bar-wrap.critical #heart-fill { filter: drop-shadow(0 0 7px white); }
+  .bar-wrap.burst .heart-meter { animation: heart-burst .55s ease-out; }
+  @keyframes heart-pulse { from { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255,255,255,0)); } to { transform: scale(1.09); filter: drop-shadow(0 0 12px rgba(255,255,255,.65)); } }
+  @keyframes heart-shake { 0%,100% { translate: 0 0; } 25% { translate: -2px 0; } 75% { translate: 2px 0; } }
+  @keyframes heart-burst { 0% { transform: scale(1); filter: brightness(1); } 35% { transform: scale(1.25); filter: brightness(2.2) drop-shadow(0 0 18px white); } 100% { transform: scale(1); filter: brightness(1); } }
+  .controls { position: fixed; bottom: 28px; z-index: 2; }
+  .decision { display: none; gap: 14px; justify-content: center; align-items: center; }
+  .decision.visible { display: flex; }
+  .decision button { min-width: 150px; padding: 18px 32px; font-size: 15px; }
+  #yesBtn { background: #fff; color: var(--ink); border-color: #fff; }
+  #yesBtn:hover { background: var(--ink); color: #fff; }
+  #noBtn { color: #fff; border-color: rgba(255,255,255,.75); }
+  #noBtn:hover { background: rgba(84,47,58,.22); }
+  #heart-explosion {
+    position: fixed; inset: 0; z-index: 5; overflow: hidden;
+    pointer-events: none; display: none;
+  }
+  #heart-explosion.active { display: block; }
+  .burst-heart {
+    position: absolute; left: 50%; top: 50%;
+    color: var(--heart-color, #f06b91); font-size: var(--heart-size, 26px);
+    line-height: 1; opacity: 0;
+    text-shadow: 0 2px 8px rgba(120, 35, 65, .18);
+    animation: heart-explode 1.8s cubic-bezier(.12,.72,.25,1) forwards;
+    animation-delay: var(--heart-delay, 0s);
+  }
+  @keyframes heart-explode {
+    0% { transform: translate(-50%, -50%) scale(.2) rotate(0deg); opacity: 0; }
+    12% { opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.15) rotate(var(--spin)); opacity: 0; }
+  }
+  #floating-hearts {
+    position: fixed; inset: 0; overflow: hidden; pointer-events: none;
+    z-index: 0; opacity: 0; transition: opacity 1.2s ease;
+  }
+  #floating-hearts.visible { opacity: 1; }
+  .background-heart {
+    position: absolute; bottom: -12vh; color: #c77f92;
+    font-family: Arial, sans-serif; line-height: 1;
+    opacity: .62; user-select: none;
+    animation: float-up var(--duration) linear var(--delay) infinite;
+    transform: translateX(0) rotate(var(--rotation));
+  }
+  @keyframes float-up {
+    0% { transform: translate3d(0, 0, 0) rotate(var(--rotation)) scale(.8); opacity: 0; }
+    12% { opacity: .62; }
+    50% { transform: translate3d(var(--sway), -55vh, 0) rotate(calc(var(--rotation) + 18deg)) scale(1); }
+    88% { opacity: .55; }
+    100% { transform: translate3d(calc(var(--sway) * -1), -115vh, 0) rotate(calc(var(--rotation) - 15deg)) scale(1.08); opacity: 0; }
+  }
+  .screen { position: relative; z-index: 1; }
+  button {
+    border: 1px solid rgba(84,47,58,.45); background: transparent;
+    color: var(--ink); padding: 11px 19px; border-radius: 999px;
+    cursor: pointer; font: 11px Arial, sans-serif; letter-spacing: .1em;
+    transition: background .2s ease, color .2s ease;
+  }
+  button:hover { background: var(--ink); color: #f9e9ed; }
+  .final #phrase {
+    font-family: Arial, sans-serif; font-weight: 500; letter-spacing: -.04em;
+    font-size: clamp(2.4rem, 6vw, 5rem);
+  }
+  #phrase.love-message { text-shadow: 0 4px 24px rgba(120, 35, 65, .2); }
+
+  .polaroids {
+    display: none;
+    width: min(1120px, 98vw);
+    justify-content: center;
+    align-items: center;
+    gap: clamp(8px, 1.4vw, 16px);
+    margin-top: 4px;
+    perspective: 900px;
+  }
+  .polaroids.visible { display: flex; animation: photos-in .8s ease both; }
+  .polaroid {
+    width: clamp(140px, 26vw, 260px);
+    flex: 0 1 260px;
+    padding: 13px 13px 36px;
+    animation: polaroid-float var(--float-duration, 3.8s) ease-in-out var(--float-delay, 0s) infinite;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(70, 25, 40, .18);
+    transform: rotate(var(--tilt));
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  .polaroid:nth-child(2) { --float-duration: 4.4s; --float-delay: -.8s; }
+  .polaroid:nth-child(3) { --float-duration: 3.6s; --float-delay: -1.7s; }
+  .polaroid:nth-child(4) { --float-duration: 4.8s; --float-delay: -2.4s; }
+  .polaroid:hover { animation-play-state: paused; transform: translateY(-8px) rotate(0deg) scale(1.04); box-shadow: 0 14px 28px rgba(70, 25, 40, .24); }
+  @keyframes polaroid-float {
+    0%, 100% { translate: 0 0; rotate: -1deg; }
+    50% { translate: 0 -11px; rotate: 1.2deg; }
+  }
+  .polaroid img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1.08;
+    object-fit: cover;
+    background: #f2e6e9;
+  }
+  .polaroid figcaption {
+    color: #76545d;
+    font: 10px Arial, sans-serif;
+    letter-spacing: .08em;
+    text-align: center;
+    margin-top: 9px;
+  }
+
+  /* Polaroid reservado para a letra da música */
+  .lyrics-polaroid {
+    display: none;
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    z-index: 2;
+    width: clamp(230px, 25vw, 320px);
+    min-height: 285px;
+    padding: 18px 18px 22px;
+    background: #fff;
+    color: #76545d;
+    box-shadow: 0 10px 28px rgba(70, 25, 40, .22);
+    transform: rotate(3deg);
+    animation: polaroid-float 4.2s ease-in-out infinite;
+    text-align: center;
+  }
+  .lyrics-polaroid.visible {
+    display: block;
+    animation: photos-in .8s ease both, polaroid-float 4.2s ease-in-out .8s infinite;
+  }
+  .lyrics-polaroid .lyric-title {
+    font: 600 13px Arial, sans-serif;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    margin: 4px 0 16px;
+  }
+  .lyrics-polaroid .lyric-placeholder {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    min-height: 0;
+    padding: 10px;
+    border: 1px solid #eadde1;
+    font: italic 15px/1.7 Georgia, serif;
+    white-space: pre-line;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .lyrics-polaroid .lyric-placeholder span { padding: 8px; }
+  .lyrics-photo {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center;
+    background: #fff;
+  }
+  .lyrics-photo.visible { display: block; }
+  .lyrics-polaroid figcaption {
+    margin-top: 13px;
+    font: 10px Arial, sans-serif;
+    letter-spacing: .12em;
+  }
+  @media (max-width: 700px) {
+    .lyrics-polaroid {
+      top: 10px;
+      right: 10px;
+      width: 145px;
+      min-height: 0;
+      padding: 9px 9px 12px;
+    }
+    .lyrics-polaroid .lyric-title { font-size: 9px; margin: 2px 0 8px; }
+    .lyrics-polaroid .lyric-placeholder {
+      min-height: 0;
+      aspect-ratio: 1 / 1;
+      padding: 7px 4px;
+      font-size: 10px;
+      line-height: 1.45;
+    }
+    .lyrics-photo { width: 100%; height: 100%; }
+    .lyrics-polaroid figcaption { font-size: 7px; margin-top: 7px; }
+  }
+  @keyframes photos-in {
+    from { opacity: 0; transform: translateY(18px) scale(.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @media (max-width: 480px) {
+    .polaroids { gap: 6px; width: 98vw; }
+    .polaroid { width: 27vw; flex-basis: 27vw; min-width: 0; padding: 8px 8px 24px; }
+    .polaroid figcaption { font-size: 8px; }
+  }
+
+  @media (max-width: 600px) {
+    .screen { min-height: 75vh; padding: 20px; }
+    .controls { bottom: 22px; }
+  }
+</style>
+</head>
+<body>
+<main class="screen" id="screen">
+  <div id="phrase">Isadora...</div>
+  <div class="bar-wrap" id="intro-bar">
+    <div id="hint">Aperte espaço para continuar</div>
+    <div class="heart-meter" aria-label="Progresso do coração">
+      <svg viewBox="0 0 100 90" role="img" aria-hidden="true">
+        <defs>
+          <clipPath id="heart-clip">
+            <path d="M50 86 C42 78 5 53 5 29 C5 13 17 4 30 4 C40 4 47 10 50 19 C53 10 60 4 70 4 C83 4 95 13 95 29 C95 53 58 78 50 86 Z"/>
+          </clipPath>
+        </defs>
+        <path id="heart-base" d="M50 86 C42 78 5 53 5 29 C5 13 17 4 30 4 C40 4 47 10 50 19 C53 10 60 4 70 4 C83 4 95 13 95 29 C95 53 58 78 50 86 Z"/>
+        <rect id="heart-fill" x="0" y="90" width="100" height="0" clip-path="url(#heart-clip)"/>
+        <path id="heart-outline" d="M50 86 C42 78 5 53 5 29 C5 13 17 4 30 4 C40 4 47 10 50 19 C53 10 60 4 70 4 C83 4 95 13 95 29 C95 53 58 78 50 86 Z"/>
+      </svg>
+    </div>
+    <div id="bar-count">0%</div>
+  </div>
+
+  <div class="polaroids" id="polaroids" aria-label="Fotos em estilo polaroid">
+    <!-- Troque os caminhos abaixo pelas suas fotos. Ex.: fotos/nossa-foto-1.jpg -->
+    <figure class="polaroid" style="--tilt: -7deg">
+      <img src="fotos/Eve and Mark.jpg" alt="Nossa foto 1">
+      <figcaption>nos fofinhos</figcaption>
+    </figure>
+    <figure class="polaroid" style="--tilt: 3deg">
+      <img src="fotos/Mark & Eve HD.jpg" alt="Nossa foto 2">
+      <figcaption>noss</figcaption>
+    </figure>
+    <figure class="polaroid" style="--tilt: 8deg">
+      <img src="fotos/WhatsApp Image 2026-12-18 at 01.20.34.jpeg" alt="Nossa foto 3">
+      <figcaption>fofos</figcaption>
+    </figure>
+    <figure class="polaroid" style="--tilt: -3deg">
+      <img src="fotos/WhatsApp Image 2026-12-18 at 01.20.50.jpeg" alt="Nossa foto 4">
+      <figcaption>pra sempre nós</figcaption>
+    </figure>
+  </div>
+
+  <figure class="lyrics-polaroid" id="lyricsPolaroid" aria-label="Polaroid para a foto da nossa música">
+    <div class="lyric-title">Nossa música ♡</div>
+    <div class="lyric-placeholder">
+      <!-- Troque o caminho abaixo pela foto que quiser usar. Ex.: fotos/nossa-musica.jpg -->
+      <img class="lyrics-photo visible" src="fotos/uii.jpeg" alt="Foto da nossa música">
+    </div>
+    <figcaption>um pedacinho de nós</figcaption>
+  </figure>
+
+  <div id="phrase-hint" hidden></div>
+</main>
+
+<div id="floating-hearts" aria-hidden="true"></div>
+
+<div class="controls">
+  <button id="nextBtn" type="button">CONTINUAR →</button>
+  <div class="decision" id="decision">
+    <button id="yesBtn" type="button">SIM ❤️</button>
+    <button id="noBtn" type="button">NÃO</button>
+  </div>
+</div>
+<div id="heart-explosion" aria-hidden="true"></div>
+
+<script>
+  const slides = [
+    "Eu queria te perguntar uma coisa...",
+    "Mas antes, quero que você saiba de uma coisa.",
+    "Você se tornou alguém muito especial pra mim.",
+    "E eu quero continuar vivendo muitos momentos ao seu lado.",
+    "Então...",
+    "Quer namorar comigo?"
+  ];
+
+  const pressesToStart = 20;
+  const progressPerPress = 100 / pressesToStart;
+  let introProgress = 0;
+  let current = -1; // -1 = introdução; 0+ = frases
+
+  const phrase = document.getElementById("phrase");
+  const hint = document.getElementById("hint");
+  const heartFill = document.getElementById("heart-fill");
+  const barCount = document.getElementById("bar-count");
+  const introBar = document.getElementById("intro-bar");
+  const screen = document.getElementById("screen");
+  const nextBtn = document.getElementById("nextBtn");
+  const polaroids = document.getElementById("polaroids");
+  const lyricsPolaroid = document.getElementById("lyricsPolaroid");
+  const floatingHearts = document.getElementById("floating-hearts");
+  const decision = document.getElementById("decision");
+  const yesBtn = document.getElementById("yesBtn");
+  const noBtn = document.getElementById("noBtn");
+  const heartExplosion = document.getElementById("heart-explosion");
+  let heartsCreated = false;
+  let answeredYes = false;
+
+  function showFloatingHearts() {
+    if (!heartsCreated) {
+      const heartCount = 30;
+      for (let i = 0; i < heartCount; i++) {
+        const heart = document.createElement("span");
+        heart.className = "background-heart";
+        heart.textContent = "♥";
+        heart.style.left = (i * 37 + 5) % 100 + "%";
+        heart.style.fontSize = (16 + (i * 13) % 29) + "px";
+        heart.style.setProperty("--duration", (8 + (i % 7) * 1.4) + "s");
+        heart.style.setProperty("--delay", (-((i * 1.7) % 14)) + "s");
+        heart.style.setProperty("--sway", ((i % 2 ? 1 : -1) * (18 + (i * 11) % 38)) + "px");
+        heart.style.setProperty("--rotation", ((i * 17) % 50 - 25) + "deg");
+        floatingHearts.appendChild(heart);
+      }
+      heartsCreated = true;
+    }
+    floatingHearts.classList.add("visible");
+  }
+
+  function hideFloatingHearts() {
+    floatingHearts.classList.remove("visible");
+  }
+
+  function showPhrase(index) {
+    phrase.classList.add("fade");
+    setTimeout(() => {
+      phrase.textContent = slides[index];
+      phrase.classList.remove("fade");
+      screen.classList.toggle("final", index === slides.length - 1);
+      introBar.hidden = true;
+      if (index === 0) { polaroids.classList.add("visible"); lyricsPolaroid.classList.add("visible"); }
+      if (index === slides.length - 1) {
+        // Esconde qualquer instrução de teclado na tela do pedido.
+        hint.hidden = true;
+        // Sem opções de resposta: após 10 segundos, revela a mensagem de amor.
+        decision.classList.remove("visible");
+        nextBtn.hidden = true;
+        setTimeout(() => {
+          if (current === slides.length - 1 && !answeredYes) answerYes();
+        }, 10000);
+      } else {
+        decision.classList.remove("visible");
+        nextBtn.hidden = false;
+        nextBtn.textContent = "CONTINUAR →";
+      }
+    }, 280);
+  }
+
+  function updateBar() {
+    const percent = Math.max(0, Math.min(100, introProgress));
+    const fillHeight = 90 * percent / 100;
+    heartFill.setAttribute("y", 90 - fillHeight);
+    heartFill.setAttribute("height", fillHeight);
+    barCount.textContent = Math.round(percent) + "%";
+    introBar.classList.toggle("building", percent > 0 && percent < 75);
+    introBar.classList.toggle("critical", percent >= 75 && percent < 100);
+  }
+
+  function launchHeartExplosion() {
+    heartExplosion.innerHTML = "";
+    heartExplosion.classList.add("active");
+    const colors = ["#f7a8bd", "#ef789b", "#d95780", "#ffd1dc", "#c94f75"];
+    const total = 76;
+    for (let i = 0; i < total; i++) {
+      const heart = document.createElement("span");
+      const angle = (Math.PI * 2 * i) / total + (Math.random() - .5) * .28;
+      const distance = 150 + Math.random() * Math.max(window.innerWidth, window.innerHeight) * .48;
+      heart.className = "burst-heart";
+      heart.textContent = Math.random() > .18 ? "♥" : "♡";
+      heart.style.setProperty("--dx", Math.cos(angle) * distance + "px");
+      heart.style.setProperty("--dy", Math.sin(angle) * distance + "px");
+      heart.style.setProperty("--spin", (Math.random() * 100 - 50) + "deg");
+      heart.style.setProperty("--heart-size", (17 + Math.random() * 28) + "px");
+      heart.style.setProperty("--heart-color", colors[i % colors.length]);
+      heart.style.setProperty("--heart-delay", (Math.random() * .18) + "s");
+      heartExplosion.appendChild(heart);
+    }
+    setTimeout(() => heartExplosion.classList.remove("active"), 2300);
+  }
+
+  function answerYes() {
+    if (answeredYes) return;
+    answeredYes = true;
+    decision.classList.remove("visible");
+    phrase.classList.add("fade");
+    setTimeout(() => {
+      phrase.textContent = "EU TE AMO! ❤️";
+      phrase.classList.remove("fade");
+      phrase.classList.add("love-message");
+      screen.classList.add("final");
+      launchHeartExplosion();
+      nextBtn.hidden = false;
+      nextBtn.textContent = "RECOMEÇAR ↺";
+    }, 260);
+  }
+
+  function answerNo() {
+    phrase.classList.add("fade");
+    setTimeout(() => {
+      phrase.textContent = "Tudo bem... mas posso continuar tentando te conquistar? 🥺";
+      phrase.classList.remove("fade");
+    }, 220);
+  }
+
+  function advance() {
+    if (current === -1) {
+      if (introProgress >= 100) return;
+      introProgress = Math.min(100, introProgress + progressPerPress);
+      updateBar();
+      if (introProgress >= 100) {
+        introProgress = 100;
+        showFloatingHearts();
+        updateBar();
+        introBar.classList.remove("critical", "building");
+        introBar.classList.add("burst");
+        setTimeout(() => {
+          current = 0;
+          showPhrase(current);
+        }, 550);
+      }
+      return;
+    }
+
+    if (current === slides.length - 1 || answeredYes) {
+      current = -1;
+      answeredYes = false;
+      phrase.classList.remove("love-message");
+      decision.classList.remove("visible");
+      nextBtn.hidden = false;
+      heartExplosion.classList.remove("active");
+      heartExplosion.innerHTML = "";
+      introProgress = 0;
+      screen.classList.remove("final");
+      phrase.textContent = "Isadora...";
+      phrase.classList.remove("fade");
+      introBar.hidden = false;
+      polaroids.classList.remove("visible");
+      lyricsPolaroid.classList.remove("visible");
+      hideFloatingHearts();
+      heartFill.setAttribute("y", "90");
+      heartFill.setAttribute("height", "0");
+      barCount.textContent = "0%";
+      introBar.classList.remove("building", "critical", "burst");
+      hint.textContent = "Aperte espaço para continuar";
+      nextBtn.textContent = "CONTINUAR →";
+      return;
+    }
+
+    current++;
+    showPhrase(current);
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (event.repeat) return; // segurar a tecla não pula várias etapas
+      // A tecla espaço nunca reinicia a experiência.
+      if (current === slides.length - 1 || answeredYes) return;
+      advance();
+    }
+  });
+  nextBtn.addEventListener("click", advance);
+  yesBtn.addEventListener("click", answerYes);
+  noBtn.addEventListener("click", answerNo);
+</script>
+</body>
+</html>
